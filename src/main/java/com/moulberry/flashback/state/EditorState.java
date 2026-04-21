@@ -147,6 +147,11 @@ public class EditorState {
         return dummyCamera;
     }
 
+    public @Nullable RealTimeMapping getRealTimeMapping() {
+        updateRealtimeMappingsIfNeeded();
+        return this.realTimeMapping;
+    }
+
     public void markDirty() {
         this.dirty = true;
         this.modCount += 1;
@@ -203,6 +208,9 @@ public class EditorState {
 
         updateRealtimeMappingsIfNeeded();
 
+        FlashbackConfigV1 config = Flashback.getConfig();
+        RealTimeMapping interpolationMapping = config.keyframes.useRealtimeInterpolation ? this.realTimeMapping : null;
+
         long stamp = this.sceneLock.readLock();
         try {
             for (KeyframeTrack keyframeTrack : this.currentScene().keyframeTracks) {
@@ -224,7 +232,7 @@ public class EditorState {
 
                 // Try to apply keyframes, mark applied if successful
 
-                KeyframeChange change = keyframeTrack.createKeyframeChange(tick, this.realTimeMapping);
+                KeyframeChange change = keyframeTrack.createKeyframeChange(tick, interpolationMapping, this.realTimeMapping);
                 if (change == null) {
                     if (keyframeHandler.alwaysApplyLastKeyframe() && !keyframeTrack.keyframeType.neverApplyLastKeyframe() && !keyframeTrack.keyframesByTick.isEmpty()) {
                         if (keyframeTrack.keyframesByTick.lastKey() <= tick) {
@@ -249,7 +257,7 @@ public class EditorState {
             if (keyframeHandler.alwaysApplyLastKeyframe() && !maybeApplyLastTick.isEmpty()) {
                 for (Map.Entry<Class<? extends KeyframeChange>, KeyframeTrack> entry : maybeApplyLastTick.entrySet()) {
                     KeyframeTrack keyframeTrack = entry.getValue();
-                    KeyframeChange change = keyframeTrack.createKeyframeChange(keyframeTrack.keyframesByTick.lastKey(), this.realTimeMapping);
+                    KeyframeChange change = keyframeTrack.createKeyframeChange(keyframeTrack.keyframesByTick.lastKey(), interpolationMapping, this.realTimeMapping);
 
                     if (change == null) {
                         continue;
@@ -270,14 +278,7 @@ public class EditorState {
     private void updateRealtimeMappingsIfNeeded() {
         long stamp = this.sceneLock.readLock();
         try {
-            FlashbackConfigV1 config = Flashback.getConfig();
-            if (!config.keyframes.useRealtimeInterpolation) {
-                this.sceneLock.unlock(stamp);
-                stamp = this.sceneLock.writeLock();
-
-                this.lastRealTimeMappingModCount = this.modCount;
-                this.realTimeMapping = null;
-            } else if (this.realTimeMapping == null || this.lastRealTimeMappingModCount != this.modCount) {
+            if (this.realTimeMapping == null || this.lastRealTimeMappingModCount != this.modCount) {
                 this.sceneLock.unlock(stamp);
                 stamp = this.sceneLock.writeLock();
 
@@ -334,9 +335,10 @@ public class EditorState {
             return;
         }
 
-        float lastSpeed = Float.NaN;
+        float lastSpeed = 1.0f;
 
         for (int tick = start; tick <= end; tick++) {
+            boolean foundTickrate = false;
             for (KeyframeTrack keyframeTrack : applicableTracks) {
                 KeyframeChange change = keyframeTrack.createKeyframeChange(tick, this.realTimeMapping);
                 if (!(change instanceof KeyframeChangeTickrate changeTickrate)) {
@@ -348,7 +350,12 @@ public class EditorState {
                     lastSpeed = newSpeed;
                     this.realTimeMapping.addMapping(tick, newSpeed);
                 }
+                foundTickrate = true;
                 break;
+            }
+            if (!foundTickrate && lastSpeed != 1.0f) {
+                lastSpeed = 1.0f;
+                this.realTimeMapping.addMapping(tick, 1.0f);
             }
         }
 
@@ -433,6 +440,7 @@ public class EditorState {
     public StartAndEnd getFirstAndLastTicksInTracks() {
         int start = -1;
         int end = -1;
+        RealTimeMapping realTimeMapping = this.getRealTimeMapping();
 
         long stamp = this.sceneLock.readLock();
         try {
@@ -444,7 +452,7 @@ public class EditorState {
                 var entry = keyframeTrack.keyframesByTick.lastEntry();
 
                 int max = entry.getKey();
-                float lastCustomWidth = entry.getValue().getCustomWidthInTicks();
+                float lastCustomWidth = entry.getValue().getCustomWidthInTicks(realTimeMapping, entry.getKey());
                 if (lastCustomWidth > 0) {
                     max = entry.getKey() + (int) Math.ceil(lastCustomWidth);
                 }
@@ -468,3 +476,5 @@ public class EditorState {
     }
 
 }
+
+

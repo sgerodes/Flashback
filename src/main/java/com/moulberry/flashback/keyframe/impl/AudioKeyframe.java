@@ -9,6 +9,7 @@ import com.moulberry.flashback.keyframe.interpolation.InterpolationType;
 import com.moulberry.flashback.keyframe.types.AudioKeyframeType;
 import com.moulberry.flashback.sound.FlashbackAudioBuffer;
 import com.moulberry.flashback.sound.FlashbackAudioManager;
+import com.moulberry.flashback.state.RealTimeMapping;
 import imgui.moulberry90.ImDrawList;
 import org.jetbrains.annotations.Nullable;
 
@@ -79,18 +80,31 @@ public class AudioKeyframe extends Keyframe {
         return new KeyframeChangePlayAudio(this.audioBuffer, startTick, seconds);
     }
 
-    @Override
-    public float getCustomWidthInTicks() {
+    private float getDurationInTicks(@Nullable RealTimeMapping mapping, int tick) {
         this.ensureAudioBufferLoaded();
         if (this.audioBuffer == FlashbackAudioBuffer.EMPTY) {
             return -1;
         }
-        return this.audioBuffer.durationInSeconds() * 20.0f;
+
+        float durationInTicks = this.audioBuffer.durationInSeconds() * 20.0f;
+        if (mapping == null) {
+            return durationInTicks;
+        }
+
+        float startRealTime = mapping.getRealTime(tick);
+        float endRealTime = startRealTime + durationInTicks;
+        return mapping.getTickForRealTime(endRealTime) - tick;
+    }
+
+    @Override
+    public float getCustomWidthInTicks(@Nullable RealTimeMapping mapping, int tick) {
+        return this.getDurationInTicks(mapping, tick);
     }
 
     @Override
     public void drawOnTimeline(ImDrawList drawList, int keyframeSize, float x, float y, int colour,
-                               float timelineScale, float minTimelineX, float maxTimelineX, int tick, TreeMap<Integer, Keyframe> keyframeTimes) {
+                               float timelineScale, float minTimelineX, float maxTimelineX, @Nullable RealTimeMapping realTimeMapping,
+                               int tick, TreeMap<Integer, Keyframe> keyframeTimes) {
         this.ensureAudioBufferLoaded();
 
         int alpha = colour & 0xFF000000;
@@ -101,7 +115,8 @@ public class AudioKeyframe extends Keyframe {
             return;
         }
 
-        float durationInTicks = this.audioBuffer.durationInSeconds() * 20.0f;
+        float durationInTicks = this.getDurationInTicks(realTimeMapping, tick);
+
         int waveformLength = (int)(durationInTicks / timelineScale);
         int drawLength = waveformLength;
 
@@ -141,3 +156,5 @@ public class AudioKeyframe extends Keyframe {
         }
     }
 }
+
+

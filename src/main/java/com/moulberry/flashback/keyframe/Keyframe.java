@@ -4,6 +4,7 @@ import com.google.gson.*;
 import com.moulberry.flashback.keyframe.change.KeyframeChange;
 import com.moulberry.flashback.keyframe.impl.*;
 import com.moulberry.flashback.keyframe.interpolation.InterpolationType;
+import com.moulberry.flashback.state.RealTimeMapping;
 import imgui.moulberry90.ImDrawList;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,13 +33,17 @@ public abstract class Keyframe {
     public abstract @Nullable KeyframeChange createHermiteInterpolatedChange(Map<Float, Keyframe> keyframes, float tick);
 
     public float getCustomWidthInTicks() {
+        return this.getCustomWidthInTicks(null, 0);
+    }
+
+    public float getCustomWidthInTicks(@Nullable RealTimeMapping realTimeMapping, int tick) {
         return -1;
     }
 
     public void renderEditKeyframe(Consumer<Consumer<Keyframe>> update) {}
 
     public void drawOnTimeline(ImDrawList drawList, int keyframeSize, float x, float y, int colour, float timelineScale, float minTimelineX, float maxTimelineX,
-                               int tick, TreeMap<Integer, Keyframe> keyframeTimes) {
+                               @Nullable RealTimeMapping realTimeMapping, int tick, TreeMap<Integer, Keyframe> keyframeTimes) {
         int easeSize = keyframeSize / 5;
         switch (interpolationType) {
             case SMOOTH -> {
@@ -162,3 +167,5 @@ public abstract class Keyframe {
     }
 
 }
+
+
